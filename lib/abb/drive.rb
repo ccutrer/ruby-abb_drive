@@ -1,15 +1,23 @@
 # frozen_string_literal: true
 
 require "rmodbus"
+require "uri"
 
 module ABB
   # Allows interaction with the variable frequency drive
   class Drive
-    attr_reader :slave
+    attr_reader :slave,
+                :power,
+                :reference1,
+                :reference1_max,
+                :speed,
+                :frequency,
+                :current,
+                :runtime,
+                :energy_meter,
+                :time_meter
     # control words
     attr_reader :control_word
-
-    attr_reader :power, :reference1, :reference1_max, :speed, :frequency, :current, :runtime, :energy_meter, :time_meter
 
     def initialize(uri, slave_id = 1)
       uri = URI.parse(uri)
@@ -44,8 +52,8 @@ module ABB
       @control_word = slave.holding_registers[0]
       @reference1 = slave.holding_registers[1].to_f / 20_000 * reference1_max
       @runtime = slave.holding_registers[113]
-      @energy_meter = slave.holding_registers[140] * 1000 + slave.holding_registers[114]
-      @time_meter = slave.holding_registers[142] * 86400 + slave.holding_registers[143]
+      @energy_meter = (slave.holding_registers[140] * 1000) + slave.holding_registers[114]
+      @time_meter = (slave.holding_registers[142] * 86_400) + slave.holding_registers[143]
       @control_board_temperature = slave.holding_registers[149].to_f / 10
       @speed = slave.holding_registers[100]
       @frequency = slave.holding_registers[102].to_f / 10
@@ -81,11 +89,14 @@ module ABB
 
     def reference1=(value)
       scaled_value = (value.clamp(0..reference1_max).to_f / reference1_max * 20_000).to_i
-      return off if scaled_value.zero?
+      if scaled_value.zero?
+        off
+        return
+      end
 
       slave.holding_registers[1] = scaled_value
       on unless on?
-    rescue =>e 
+    rescue => e
       puts e
     end
 
